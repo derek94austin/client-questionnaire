@@ -130,42 +130,34 @@ nothing else. Clients get the contact details from wherever they got the link.
 
 **Office view.** A toggle on the review page switches from the client's
 read-through to the same answers regrouped in the order the schedules ask for
-them — identity, Schedule A/B, D, E, F, G, I, J, Form 122, then the Statement
-of Financial Affairs. Every value has a copy button, each section has a
-"copy section" button, and a checkbox reveals what the client left empty.
-It does not eliminate re-keying into Jubilee, but it makes it a great deal
-faster and harder to get wrong.
+them — identity, Schedule A/B, D, E, F, G, I, J, Form 122, then the Statement of
+Financial Affairs. Every value has a copy button, each section has a *Copy
+section* button, and a checkbox reveals what the client left empty. Sections
+with no answers are omitted entirely.
 
----
+**Clients never see it.** The toggle appears only when the address ends in
+`#office`:
 
-## Statement of Financial Affairs
+```
+https://questionnaire.schumacherlane.com/#office
+```
 
-The SOFA section follows **Official Form 107**, Parts 1 through 12, questions 1
-to 28, in the official order and wording, so answers transfer to the filed form
-line for line. It is split across four pages of the questionnaire:
+That is the link for the office. On the plain link there is no toggle, no
+mention of it, and the buttons do nothing even if the markup is forced in. It is
+not a secret — the view only reorders answers already open in that browser — it
+is just kept out of the client's way.
 
-| Page | Covers | Questions |
-|---|---|---|
-| Income & Past Addresses | Parts 1–2 | 1–5 |
-| Payments & Lawsuits | Parts 3–4 | 6–12 |
-| Gifts & Transfers | Parts 5–7 | 13–19 |
-| Accounts & Business | Parts 8–12 | 20–28 |
+Using it on screen needs a client's `.json` open in the page: the paralegal
+opens the `#office` link in their own browser, presses **Open saved file**,
+picks the file, then switches to Office view. The page is public — it is the
+data that has to travel.
 
-Each question is a No / Yes pair; answering **Yes** opens the detail table
-underneath it, exactly as the official form does. Part 12 shows the perjury
-warning and asks the non-attorney-preparer question; the client signs the real
-Form 107 at the office.
-
-**Dollar amounts.** Question 6 carries the §547(c)(9) threshold, **$8,575** for
-cases filed on or after 01 April 2025. It is adjusted every three years — the
-next adjustment is due 01 April 2028. Search `8,575` in `index.html`; it appears
-in the question text and in the hint beneath it.
-
-An earlier version of this questionnaire used the superseded Form 7 numbering
-(questions 1–17). Files saved against that version still open: `migrateData()`
-carries the sixteen answers that map one-to-one onto Form 107 and leaves the
-rest in the file untouched, so nothing is lost even where a person has to
-re-key it.
+**The printed PDF carries the same thing.** After the client's own read-through,
+every PDF ends with *For office use — answers in schedule order*, starting on a
+fresh page: the same schedule-ordered grouping, without the copy buttons and
+without blank fields. That is what makes the PDF usable for keying a petition
+even when no `.json` ever reaches the office, which is the normal case now that
+the form only tells clients to download a PDF.
 
 ---
 

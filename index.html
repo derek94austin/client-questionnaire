@@ -152,6 +152,7 @@ table.ov td.c{width:34px;text-align:right;padding:3px 8px 3px 0}
 .cpbtn:hover{border-color:var(--navy-3);color:var(--navy)}
 .cpbtn.done{background:var(--ok-bg);border-color:#bfe0cf;color:var(--ok)}
 .ov-note{padding:9px 13px;font-size:12.5px;color:var(--ink-3);font-style:italic}
+.print-only{display:none}
 /* the completeness check and the copy buttons are working tools for the screen —
    a printed or saved PDF should be the answers and nothing else */
 @media print{ .ov-toggle,.cpbtn,.ov-grp > h3 .cpall,.audit,.audit-item{display:none !important} }
@@ -389,6 +390,9 @@ body.attorney .attorney-only{display:block}
 }
 
 @media print{
+  .print-only{display:block}
+  .ov-print{break-before:page;page-break-before:always}
+  .ov-print-head{margin-top:0}
   body{background:#fff;font-size:10.5pt}
   header.top,.savebar,nav.side,.mobnav,.stepnav,.no-print,.step-head{display:none !important}
   .wrap{display:block;padding:0;max-width:none}
@@ -1872,6 +1876,14 @@ STEPS.push({
    ENGINE
    ============================================================ */
 
+/* #office in the address turns on the paralegal's view of the review page.
+   Nothing secret — it only reorders answers the viewer already has open —
+   just kept out of the client's way. */
+const OFFICE_UI = (function(){
+  try{ return /(^|[#?&])office\b/i.test(location.hash + location.search); }
+  catch(e){ return false; }
+})();
+
 const S = { data:{}, step:0, dirty:false, attorney:false, savedOnce:false,
              officeView:false, ovBlanks:false };
 
@@ -2461,12 +2473,17 @@ function renderReview(){
     <div class="f2">Client Questionnaire &nbsp;·&nbsp; ${esc(S.data.clientName||'')} &nbsp;·&nbsp; ${esc(S.data.formDate||new Date().toISOString().slice(0,10))}</div>
   </div>`;
 
-  out += `<div class="ov-toggle no-print">
-    <button type="button" data-ovmode="client"${S.officeView?'':' class="on"'}>Client review</button>
-    <button type="button" data-ovmode="office"${S.officeView?' class="on"':''}>Office view</button>
-  </div>`;
-
-  if(S.officeView) return out + renderOfficeView();
+  /* Office view is a tool for whoever keys the petition, not something a
+     client should be offered. The toggle appears only when the address ends
+     in #office; everyone else just sees their own answers. The schedule
+     ordering still reaches the office in the printed PDF regardless. */
+  if(OFFICE_UI){
+    out += `<div class="ov-toggle no-print">
+      <button type="button" data-ovmode="client"${S.officeView?'':' class="on"'}>Client review</button>
+      <button type="button" data-ovmode="office"${S.officeView?' class="on"':''}>Office view</button>
+    </div>`;
+    if(S.officeView) return out + renderOfficeView();
+  }
 
   out += renderSendCard();
   out += renderAuditPanel();
@@ -2488,6 +2505,16 @@ function renderReview(){
     });
     if(body.trim()) out += `<h2>${esc(st.title)}</h2>${body}`;
   });
+
+  /* The printed copy carries a second pass over the same answers, regrouped
+     the way the schedules ask for them. The client never sees it on screen;
+     it is there so whoever keys the petition can read straight down a
+     schedule instead of hunting through the client's own ordering. */
+  out += `<div class="print-only ov-print">
+    <h2 class="ov-print-head">For office use \u2014 answers in schedule order</h2>
+    ${renderOfficeView(true)}
+  </div>`;
+
   return out;
 }
 /* ============================================================
@@ -3447,9 +3474,9 @@ function ovGroupRows(grp){
   return out;
 }
 
-function renderOfficeView(){
-  const showBlanks = !!S.ovBlanks;
-  let out = `<div class="callout info no-print"><b>Office view.</b> The same answers, reordered the way
+function renderOfficeView(forPrint){
+  const showBlanks = forPrint ? false : !!S.ovBlanks;
+  let out = forPrint ? '' : `<div class="callout info no-print"><b>Office view.</b> The same answers, reordered the way
     the schedules ask for them, with a copy button beside each value. Toggle blanks on to see what the
     client left empty.
     <label style="display:inline-flex;gap:7px;align-items:center;margin-left:14px;cursor:pointer">
@@ -3465,16 +3492,16 @@ function renderOfficeView(){
 
     const plain = shown.filter(r=>!r.sub && r.value)
                        .map(r=>`${r.label}: ${r.value}`).join('\n');
-    out += `<div class="ov-grp"><h3>${esc(grp.title)}
-      <button type="button" class="cpall" data-copyall="${esc(plain)}">Copy section</button></h3>`;
+    out += `<div class="ov-grp"><h3>${esc(grp.title)}${forPrint?'':
+      `<button type="button" class="cpall" data-copyall="${esc(plain)}">Copy section</button>`}</h3>`;
     if(grp.note) out += `<div class="ov-note">${esc(grp.note)}</div>`;
     out += '<table class="ov">';
     shown.forEach(r=>{
-      if(r.sub){ out += `<tr><td colspan="3" class="ov-sub">${esc(r.sub)}</td></tr>`; return; }
+      if(r.sub){ out += `<tr><td colspan="${forPrint?2:3}" class="ov-sub">${esc(r.sub)}</td></tr>`; return; }
       const blank = (r.value==='' || r.value==null);
       out += `<tr><td class="k">${esc(r.label)}</td>`+
              `<td class="v${blank?' blank':''}"${r.strong?' style="color:var(--navy)"':''}>${blank?'not answered':esc(r.value)}</td>`+
-             `<td class="c">${blank?'':`<button type="button" class="cpbtn" data-copy="${esc(r.value)}">copy</button>`}</td></tr>`;
+             `${forPrint?'':`<td class="c">${blank?'':`<button type="button" class="cpbtn" data-copy="${esc(r.value)}">copy</button>`}</td>`}</tr>`;
     });
     out += '</table></div>';
   });
@@ -3511,7 +3538,7 @@ document.addEventListener('click', ev=>{
   const j = ev.target.closest('[data-jump]');
   if(j){ jumpToField(+j.getAttribute('data-step'), j.getAttribute('data-jump')); return; }
   const t = ev.target.closest('[data-ovmode]');
-  if(t){ S.officeView = t.getAttribute('data-ovmode')==='office'; renderStep(); return; }
+  if(t && OFFICE_UI){ S.officeView = t.getAttribute('data-ovmode')==='office'; renderStep(); return; }
 });
 document.addEventListener('change', ev=>{
   if(ev.target && ev.target.id==='ovBlanks'){ S.ovBlanks = ev.target.checked; renderStep(true); }
