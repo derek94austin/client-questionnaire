@@ -182,7 +182,6 @@ ol.steps button.active .num{background:rgba(255,255,255,.22);color:#fff;border-c
 }
 ol.steps button.done .num{background:var(--ok-bg);color:var(--ok);border-color:#bfe0cf}
 ol.steps button.done.active .num{background:rgba(255,255,255,.22);color:#fff}
-.side-foot{padding:10px 14px;border-top:1px solid var(--line-2);font-size:12px;color:var(--ink-3)}
 
 .mobnav{display:none}
 
@@ -425,7 +424,7 @@ body.attorney .attorney-only{display:block}
     <div class="savebar-in">
       <span><span class="dot" id="saveDot"></span><span id="saveMsg">Nothing entered yet</span></span>
       <span id="clientTag"></span>
-      <span style="margin-left:auto" class="no-print">Your answers stay on this device until you save a file and send it to us.</span>
+      <span style="margin-left:auto" class="no-print">Your answers stay on this device. Nothing is uploaded.</span>
     </div>
   </div>
 
@@ -438,9 +437,6 @@ body.attorney .attorney-only{display:block}
           <div class="bar"><i id="pctBar"></i></div>
         </div>
         <ol class="steps" id="stepList"></ol>
-        <div class="side-foot">
-          Questions? Call <b>503-482-8137</b><br>info@schumacherlane.com
-        </div>
       </div>
     </nav>
 
@@ -471,10 +467,11 @@ body.attorney .attorney-only{display:block}
 /* ---------- build flags (rewritten by the build script) ---------- */
 const BUILD = { attorneyMode:false, autosave:true, label:'client' };
 
-/* ---------- firm contact details (change these in one place) ---------- */
-const FIRM = { name:'Schumacher Lane, PLLC',
-               email:'info@schumacherlane.com',
-               phone:'503-482-8137' };
+/* ---------- firm name ----------
+   The form shows no phone number, email address or any other way to reach
+   the office: the client downloads a PDF and that is the end of it. Only
+   the name remains, as the letterhead on screen and on the printout. */
+const FIRM = { name:'Schumacher Lane, PLLC' };
 
 /* ---------- schema shorthand ---------- */
 const T   = (id,l,w,o)      => ({t:'text', id,l, w:w||4, ...o});
@@ -574,9 +571,10 @@ STEPS.push({
   intro:'This questionnaire replaces the paper packet. Take your time — you can stop at any point, save your answers to a file, and pick up where you left off.',
   sections:[
     {title:'How this works', fields:[
-      NOTE('<b>Your answers never leave this device.</b> Nothing is uploaded or transmitted while you type. When you are finished, press <b>Save my answers</b> — that downloads a single file to your computer, which you then send to our office. You can reopen that file here at any time to correct or add to your answers.','priv'),
+      NOTE('<b>Your answers never leave this device.</b> Nothing is uploaded or transmitted while you type. When you are finished, press <b>Download PDF</b> — that gives you a copy of everything you have entered, to print or save. <b>Save my answers</b> downloads a file you can reopen here later to correct or add to your answers.','priv'),
       NOTE('<b>Federal law requires that everything in your petition be complete, accurate and truthful.</b> You must list <i>all</i> assets — everything in your possession. Even if you still owe money on something, the property is still yours and its value must be disclosed. When listing the value of personal property, give the <b>“yard sale” value</b> — what it would sell for used, not what it would cost to replace.','warn'),
       NOTE('<b>Do not leave blanks.</b> If a question does not apply to you, check the <b>“None”</b> box or write “N/A”. Blank answers slow your case down more than anything else.','info'),
+      NOTE('<b>Your progress is kept in this browser</b>, so you can close the tab and come back to finish later on this same device. If you are on a shared or public computer, press <b>Clear from this browser</b> in the grey bar above when you are done — otherwise your answers stay behind for the next person.','warn'),
       H('About your debts'),
       NOTE('We pull a credit report from all three bureaus to help capture your creditors. Credit reports frequently contain errors, and some debts are never reported at all — so we still need <b>your</b> complete list of everyone you may owe money to. Include the original creditor <i>and</i> any collection agency assigned to the account. Estimate balances as closely as you can, provide the date the debt was incurred and what it was for, and do not omit any bills. If you have been sued, send us a copy of the lawsuit. Tell us about any debt you are interested in paying after bankruptcy.','info')
     ]},
@@ -1866,8 +1864,8 @@ STEPS.push({
 
 /* ---------- Review ---------- */
 STEPS.push({
-  id:'review', title:'Review & Send', eyebrow:'Finish',
-  intro:'Check your answers below, then save the file and send it to our office.',
+  id:'review', title:'Review & Download', eyebrow:'Finish',
+  intro:'Check your answers below, then download a PDF to print or keep.',
   sections:[{title:'', fields:[{t:'review'}]}]
 });
 /* ============================================================
@@ -2472,7 +2470,7 @@ function renderReview(){
 
   out += renderSendCard();
   out += renderAuditPanel();
-  out+=`<div class="callout priv no-print"><b>Almost done.</b> Read through your answers. To fix anything, click the section in the list on the left, or click any item flagged above. When it looks right, press <b>Save my answers</b> at the top and send us the file that downloads.</div>`;
+  out+=`<div class="callout priv no-print"><b>Almost done.</b> Read through your answers. To fix anything, click the section in the list on the left, or click any item flagged above. When it looks right, press <b>Download PDF</b> below.</div>`;
   visibleSteps().forEach(st=>{
     if(st.id==='review') return;
     let body='';
@@ -2716,7 +2714,11 @@ function stripAttorney(){
   })();
   if(!storage) return;                     /* no storage → no toggle, no promise */
 
-  let timer=null, on=false;
+  /* ON by default: a client who closes the tab halfway through should not
+     lose the lot. The trade is that answers sit in this browser until they
+     clear them, which the status bar says plainly and the button beside it
+     undoes. */
+  let timer=null, on=true, pendingRestore=false;
 
   function readDraft(){
     try{ const raw=storage.getItem(LS_KEY); return raw?JSON.parse(raw):null; }
@@ -2741,7 +2743,7 @@ function stripAttorney(){
     const el=document.getElementById('asStamp'); if(el) el.textContent=msg;
   }
   function schedule(){
-    if(!on) return;
+    if(!on || pendingRestore) return;
     clearTimeout(timer);
     timer=setTimeout(writeDraft,600);
   }
@@ -2753,21 +2755,17 @@ function stripAttorney(){
     const wrap=document.createElement('span');
     wrap.className='autosave-ctl no-print';
     wrap.innerHTML =
-      '<label class="as-toggle"><input type="checkbox" id="asToggle"> Keep my progress in this browser</label>'+
-      '<button type="button" class="btn sm as-clear" id="btnClearLocal">Clear saved answers</button>'+
+      '<label class="as-toggle"><input type="checkbox" id="asToggle" checked> Keep my progress in this browser</label>'+
+      '<button type="button" class="btn sm as-clear" id="btnClearLocal">Clear from this browser</button>'+
       '<span id="asStamp" class="as-stamp"></span>';
     bar.insertBefore(wrap, bar.querySelector('#clientTag'));
 
     document.getElementById('asToggle').addEventListener('change', e=>{
       on = e.target.checked;
-      if(on){
-        if(!confirm('This keeps your answers in this browser so you can come back later.\n\nOnly do this on a private device — on a shared or public computer your information would stay behind.\n\nTurn it on?')){
-          e.target.checked=false; on=false; return;
-        }
-        writeDraft();
-      } else {
+      if(on){ writeDraft(); }
+      else {
         dropDraft();
-        stamp('Not saving in this browser');
+        stamp('Not saving — closing this tab will lose your answers');
       }
     });
 
@@ -2776,10 +2774,10 @@ function stripAttorney(){
       dropDraft();
       on=false;
       const cb=document.getElementById('asToggle'); if(cb) cb.checked=false;
-      stamp('Cleared from this browser');
+      stamp('Cleared — closing this tab will lose your answers');
     });
 
-    stamp('Not saving in this browser');
+    stamp('Your answers are kept in this browser');
   }
 
   /* ---------- offer to restore an earlier draft ---------- */
@@ -2789,6 +2787,7 @@ function stripAttorney(){
     const when = (()=>{ try{ return new Date(draft.savedAt).toLocaleString(); }catch(e){ return 'earlier'; } })();
     /* deliberately no name here — on a shared computer the banner would
        otherwise announce the previous person to whoever sits down next */
+    pendingRestore = true;
     const bar=document.createElement('div');
     bar.className='restore-bar no-print';
     bar.innerHTML =
@@ -2806,6 +2805,7 @@ function stripAttorney(){
       S.step = 0;
       on = true;
       const cb=document.getElementById('asToggle'); if(cb) cb.checked=true;
+      pendingRestore = false;
       bar.remove();
       renderStep();
       stamp('Restored from this browser');
@@ -2814,7 +2814,7 @@ function stripAttorney(){
     });
     document.getElementById('rbNo').addEventListener('click', ()=>{
       if(!confirm('Discard the answers saved in this browser and start over?')) return;
-      dropDraft(); bar.remove(); stamp('Not saving in this browser');
+      dropDraft(); pendingRestore=false; bar.remove(); writeDraft();
     });
   }
 
@@ -2826,6 +2826,7 @@ function stripAttorney(){
 
   const draft=readDraft();
   if(draft && draft.data && Object.keys(draft.data).length>2) offerRestore(draft);
+  else if(on) writeDraft();
 })();
 
 /* ============================================================
@@ -2969,7 +2970,7 @@ function renderAuditPanel(){
   const blanks = auditBlanks(), flags = auditFlags();
   if(!blanks.length && !flags.length){
     return `<div class="audit ok"><h3>Nothing left blank</h3>
-      <div class="sub">Every question that applies to you has an answer. Save your file and send it to the office.</div></div>`;
+      <div class="sub">Every question that applies to you has an answer.</div></div>`;
   }
   const groups = {};
   blanks.forEach(b=>{ (groups[b.step] = groups[b.step] || []).push(b); });
@@ -3516,136 +3517,39 @@ document.addEventListener('change', ev=>{
   if(ev.target && ev.target.id==='ovBlanks'){ S.ovBlanks = ev.target.checked; renderStep(true); }
 });
 /* ============================================================
-   SEND TO THE OFFICE
-   On a phone this hands the finished file straight to the share
-   sheet with the file already attached — one tap, no hunting in
-   Downloads. On a computer it downloads the file and opens a
-   pre-addressed email, because browsers will not let a web page
-   attach a file to mail on its own.
+   FINISH CARD
+   The review page used to end with "Send to the office", which
+   handed the saved file to the phone share sheet or opened a
+   pre-addressed email. That whole flow is gone: the client
+   downloads a PDF and gets it to us however they choose.
    ============================================================ */
-
-function canShareFiles(file){
-  try{ return !!(navigator.canShare && navigator.share && navigator.canShare({files:[file]})); }
-  catch(e){ return false; }
-}
 
 function clientLabel(){
   return S.data.clientName || [S.data.d_First,S.data.d_Last].filter(Boolean).join(' ') || 'client';
 }
 
-function mailtoLink(name){
-  const subject = `Bankruptcy questionnaire — ${clientLabel()}`;
-  const body =
-    `My completed questionnaire is attached.\n\n` +
-    `File name: ${name}\n` +
-    `(The file has just been downloaded to this device — please attach it before sending.)\n\n` +
-    `${clientLabel()}\n`;
-  return `mailto:${FIRM.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
-
-/* navigator.share must run inside the click that triggered it, so the
-   button's handler calls it directly — no awaits in front of it. */
-function shareSheet(file, locked){
-  return new Promise(resolve=>{
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal"><h3>Send to ${esc(FIRM.name)}</h3>
-      <div class="mbody">
-        <p>Tap below and choose how to send — mail, messages, whichever you use.
-           Your answers are already attached as <b>${esc(file.name)}</b>.</p>
-        <p>Send it to <b>${esc(FIRM.email)}</b>.</p>
-        ${locked ? `<p class="lockprompt"><b>Remember:</b> call us on ${esc(FIRM.phone)} with the
-           password. Do not put it in the same message as the file.</p>` : ''}
-        <div class="merr" id="mErr"></div>
-      </div>
-      <div class="mfoot">
-        <button type="button" class="btn gold" id="btnShareNow">Choose how to send</button>
-        <button type="button" class="btn" id="btnShareCancel">Back</button>
-      </div></div>`;
-    document.body.appendChild(bg);
-
-    bg.querySelector('#btnShareNow').addEventListener('click', function(){
-      navigator.share({ files:[file],
-                        title:`Bankruptcy questionnaire — ${clientLabel()}`,
-                        text:`Completed questionnaire for ${clientLabel()}.` })
-        .then(()=>{ bg.remove(); resolve('shared'); })
-        .catch(err=>{
-          if(err && err.name==='AbortError'){ return; }         /* they backed out of the sheet */
-          bg.querySelector('#mErr').textContent =
-            'This device would not open the share menu. Use “Back”, then save the file and email it.';
-        });
-    });
-    bg.querySelector('#btnShareCancel').addEventListener('click', ()=>{ bg.remove(); resolve('cancel'); });
-  });
-}
-
-async function doSend(){
-  const r = await buildSaveBlob();
-  if(!r) return;
-
-  const file = new File([r.blob], r.name, {type:'application/json'});
-
-  if(canShareFiles(file)){
-    const outcome = await shareSheet(file, r.locked);
-    if(outcome==='shared'){
-      markSaved('Sent — ' + r.name);
-      await modal({ title:'On its way',
-        body:`<p>Your questionnaire has been handed to your mail or messaging app. Check that it
-              actually sent — some apps leave it sitting in a draft.</p>
-              ${r.locked?`<p><b>Now call ${esc(FIRM.phone)} with the password.</b></p>`:''}`,
-        buttons:[{label:'Done', cls:'gold', value:null}]});
-      return;
-    }
-    if(outcome==='cancel') return;
-  }
-
-  /* Desktop: download, then open a pre-addressed email. */
-  downloadBlob(r.blob, r.name);
-  markSaved(r.name + (r.locked?'  \u{1F512}':''));
-
-  const go = await modal({
-    title:'Two quick steps',
-    body:`<p><b>1.</b> Your file has just downloaded:<br>
-            <code style="font-size:13px">${esc(r.name)}</code><br>
-            <span style="font-size:12.5px;color:var(--ink-3)">Look in your Downloads folder.</span></p>
-          <p><b>2.</b> We will open an email to <b>${esc(FIRM.email)}</b> — attach that file to it and send.</p>
-          ${r.locked?`<p class="lockprompt"><b>Then call ${esc(FIRM.phone)} with the password.</b>
-            Do not put it in the same email.</p>`:''}`,
-    buttons:[
-      {label:'Open my email', cls:'gold', value:'mail'},
-      {label:'I will send it myself', value:null}
-    ]
-  });
-  if(go==='mail'){
-    const a = document.createElement('a');
-    a.href = mailtoLink(r.name);
-    document.body.appendChild(a); a.click(); a.remove();
-  }
-}
-
-/* the card that appears on the review page */
+/* the card that closes the review page */
 function renderSendCard(){
   const blanks = auditBlanks().length;
   return `<div class="sendcard no-print">
     <div class="sc-text">
-      <h3>Send your answers to ${esc(FIRM.name)}</h3>
+      <h3>Download your questionnaire</h3>
       <p>${blanks
         ? `There ${blanks===1?'is':'are'} still <b>${blanks}</b> blank ${blanks===1?'answer':'answers'} above.
-           You can send anyway, but we will have to come back to you for them.`
+           You can print it anyway, but we will have to come back to you for them.`
         : `Everything that applies to you has been answered.`}
-        On a phone this opens your normal share menu with the file already attached.
-        On a computer the file downloads and your email opens.</p>
+        This opens your print window \u2014 choose <b>Save as PDF</b> as the destination to get a
+        file, or send it straight to a printer.</p>
     </div>
-    <button type="button" class="btn gold sc-btn" id="btnSend">Send to the office</button>
-  </div>
-  <p class="legal no-print" style="margin-top:10px">
-    Want a copy for your own records? Press <b>Download PDF</b> at the top of the page and
-    choose <b>Save as PDF</b> as the destination.
-  </p>`;
+    <button type="button" class="btn gold sc-btn" id="btnSendPdf">Download PDF</button>
+  </div>`;
 }
 
 document.addEventListener('click', ev=>{
-  if(ev.target && ev.target.id==='btnSend') doSend();
+  if(ev.target && ev.target.id==='btnSendPdf'){
+    const b=document.getElementById('btnPrint');
+    if(b) b.click();
+  }
 });
 
 </script>

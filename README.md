@@ -59,12 +59,23 @@ This leaves the main schumacherlane.com site completely untouched.
 
 ## How the form is used
 
-**Client side.** They open the link, work through the sections, and press
-**Save my answers**. That downloads a single `.json` file to their device —
-nothing is transmitted. They send that file to the office. There is also an
-opt-in *Keep my progress in this browser* checkbox for clients filling it
-across several sittings; it is off by default and warns about shared
-computers.
+**Client side.** They open the link and work through the sections. **Progress is
+kept in this browser automatically** — the *Keep my progress in this browser*
+box in the status bar starts ticked, and answers are written to `localStorage`
+about half a second after each keystroke. Closing the tab and reopening the link
+on the same device shows a banner offering *Pick up where I left off* or *Start
+fresh*; nothing is written while that banner is up, so an un-chosen draft is
+never overwritten by stray typing.
+
+Because this is on by default, page 1 carries a warning to press **Clear from
+this browser** when finishing on a shared or public machine, and that button
+sits in the status bar throughout. Unticking the box also erases the stored copy
+immediately. Storage is per-browser and per-device: it does not follow a client
+to their phone, and a private window gets no toggle at all (the form still
+works, it just cannot remember).
+
+**Save my answers** downloads a `.json` file. **Download PDF** opens the print
+window for a copy to keep.
 
 **Office side.** Open the same page (or the OFFICE build, which additionally
 has attorney-only fields), press **Open saved file**, choose the client's
@@ -102,17 +113,20 @@ dialog; choosing *Save as PDF* as the destination gives the client a copy for
 their records. The printed version is the answers only — the completeness check
 and the copy buttons are screen tools and are suppressed in print.
 
-**Sending it in.** The review page ends with a **Send to the office** button.
-On a phone it hands the finished file straight to the share sheet with the
-file already attached — one tap, no hunting in the Downloads folder. On a
-computer, where browsers forbid a web page from attaching anything to mail,
-it downloads the file and opens a pre-addressed email telling the client
-exactly which file to attach. If the file was password protected, both paths
-remind the client to phone the password through separately.
+**Getting it to the office.** The form no longer sends anything anywhere. The
+review page ends with a **Download PDF** button, and the same button sits in the
+header on every page. There is no share sheet, no pre-addressed email, no
+`mailto:` link and no network call of any kind — the page is inert. How the
+client returns the PDF is between them and the office.
 
-The firm's address and phone live in one place — the `FIRM` object at the top
-of `02_helpers.js`. Point it at a dedicated intake mailbox rather than a
-personal one if you have one.
+**Save my answers** still downloads a `.json` file, and **Open saved file**
+still reads one back. That pair is what lets the office reopen a client's
+answers and edit them; a PDF cannot be loaded back in.
+
+The form also shows **no phone number, email address or any other way to reach
+the office**. The firm name is the only thing left, as the letterhead on screen
+and at the top of the printout; the `FIRM` block near the top of the file holds
+nothing else. Clients get the contact details from wherever they got the link.
 
 **Office view.** A toggle on the review page switches from the client's
 read-through to the same answers regrouped in the order the schedules ask for
